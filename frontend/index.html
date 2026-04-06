@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SafeCheck - Terminal Operacional</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --primary: #007bff;
+            --primary-hover: #0056b3;
+            --success: #28a745;
+            --danger: #dc3545;
+            --warning: #ffc107;
+            --text-main: #f8f9fa;
+            --text-muted: #8d959d;
+            --border-color: #333;
+        }
+
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--bg-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text-main);
+        }
+
+        .terminal {
+            background: var(--card-bg);
+            width: 100%;
+            max-width: 450px;
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.7);
+            border: 1px solid var(--border-color);
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 15px;
+        }
+        
+        .header h2 { margin: 0; font-size: 22px; }
+        .header p { margin: 5px 0 0; color: var(--text-muted); font-size: 14px; }
+
+        .sensor-area {
+            background: #0a0a0a;
+            height: 120px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: 2px dashed #444;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 18px;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .btn-primary { 
+            background: var(--primary); 
+            color: white;
+            box-shadow: 0 4px 15px rgba(0, 123, 255, 0.3);
+        }
+
+        .btn-exit { 
+            background: #444; 
+            color: white; 
+            margin-top: 15px;
+            display: none; /* Escondido até o login */
+        }
+
+        .btn:hover:not(:disabled) { opacity: 0.9; transform: translateY(-2px); }
+        .btn:disabled { background: #555; cursor: not-allowed; }
+
+        #status-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            display: none;
+        }
+
+        .status-loading { background: rgba(255, 193, 7, 0.1); color: var(--warning); border: 1px solid var(--warning); }
+        .status-success { background: rgba(40, 167, 69, 0.1); color: var(--success); border: 1px solid var(--success); }
+        .status-error { background: rgba(220, 53, 69, 0.1); color: var(--danger); border: 1px solid var(--danger); }
+
+        .checklist {
+            list-style: none;
+            padding: 0;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .checklist li {
+            background: #2a2a2a;
+            margin-bottom: 8px;
+            padding: 12px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-left: 4px solid var(--primary);
+        }
+
+        input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+        label { cursor: pointer; flex: 1; }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        .anim-loading { animation: pulse 1.5s infinite; }
+    </style>
+</head>
+<body>
+
+    <div class="terminal">
+        <div class="header">
+            <h2>⚙️ Posto de Trabalho: Prensa 01</h2>
+            <p>Sistema de Verificação SafeCheck</p>
+        </div>
+
+        <div class="sensor-area" id="camera-box">
+            <span style="font-size: 30px;">📷</span>
+            <div id="camera-text">Aguardando Aproximação</div>
+        </div>
+        
+        <button class="btn btn-primary" id="scan-btn" onclick="simularLeituraNFC()">
+            💳 BIPAR CRACHÁ (NFC)
+        </button>
+
+        <div id="status-box"></div>
+
+        <ul id="checklistUi" class="checklist"></ul>
+
+        <button class="btn btn-exit" id="exit-btn" onclick="registrarSaida()">
+            🚶 FINALIZAR E SAIR DA ÁREA
+        </button>
+    </div>
+
+    <script>
+        const OPERATOR_ID = "OP-123"; // Simulação de um crachá fixo
+        const MACHINE_ID = "PRENSA-01";
+
+        async function simularLeituraNFC() {
+            const statusBox = document.getElementById('status-box');
+            const checklistUi = document.getElementById('checklistUi');
+            const scanBtn = document.getElementById('scan-btn');
+            const exitBtn = document.getElementById('exit-btn');
+            const cameraText = document.getElementById('camera-text');
+
+            // 1. Início do Processo
+            statusBox.style.display = 'block';
+            statusBox.className = 'status-loading anim-loading';
+            statusBox.innerHTML = '⏳ Lendo Crachá...';
+            cameraText.innerHTML = '🔍 Analisando EPIs por Visão Computacional...';
+            scanBtn.disabled = true;
+            checklistUi.style.display = 'none';
+
+            try {
+                // 2. Delay Realista de 2 segundos
+                await new Promise(resolve => setTimeout(resolve, 2000));
+
+                // 3. Chamada ao Backend Node.js
+                const response = await fetch('http://localhost:3000/api/scan-nfc', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ operatorId: OPERATOR_ID, machineId: MACHINE_ID })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    // SUCESSO: Liberado
+                    statusBox.className = 'status-success';
+                    statusBox.innerHTML = `✅ ${data.message}`;
+                    cameraText.innerHTML = '<span style="color: #28a745">✔️ EPIs DETECTADOS</span>';
+                    
+                    // Mostra Checklist
+                    checklistUi.innerHTML = data.checklist.map((item, i) => `
+                        <li>
+                            <input type="checkbox" id="item-${i}">
+                            <label for="item-${i}">${item}</label>
+                        </li>
+                    `).join('');
+                    checklistUi.style.display = 'block';
+                    
+                    // Mostra botão de saída e esconde o de bipe
+                    exitBtn.style.display = 'flex';
+                    scanBtn.style.display = 'none';
+                } else {
+                    // ERRO: Bloqueado
+                    statusBox.className = 'status-error';
+                    statusBox.innerHTML = `❌ ${data.error}`;
+                    cameraText.innerHTML = '<span style="color: #dc3545">❌ ERRO: SEM CAPACETE/ÓCULOS</span>';
+                    scanBtn.disabled = false;
+                }
+            } catch (err) {
+                statusBox.className = 'status-error';
+                statusBox.innerHTML = '⚠️ Erro: Servidor Offline';
+                scanBtn.disabled = false;
+            }
+        }
+
+        async function registrarSaida() {
+            const statusBox = document.getElementById('status-box');
+            const scanBtn = document.getElementById('scan-btn');
+            const exitBtn = document.getElementById('exit-btn');
+            const checklistUi = document.getElementById('checklistUi');
+            const cameraText = document.getElementById('camera-text');
+
+            try {
+                await fetch('http://localhost:3000/api/exit', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ operatorId: OPERATOR_ID, machineId: MACHINE_ID })
+                });
+
+                statusBox.className = 'status-loading';
+                statusBox.innerHTML = '👋 Saída registrada. Área liberada!';
+                checklistUi.style.display = 'none';
+                exitBtn.style.display = 'none';
+                scanBtn.style.display = 'flex';
+                scanBtn.disabled = false;
+                cameraText.innerHTML = 'Aguardando Aproximação';
+
+                // Limpa mensagem após 3 segundos
+                setTimeout(() => { statusBox.style.display = 'none'; }, 3000);
+            } catch (err) {
+                alert("Erro ao registrar saída no servidor.");
+            }
+        }
+    </script>
+</body>
+</html>
