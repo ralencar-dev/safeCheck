@@ -163,8 +163,11 @@
     </div>
 
     <script>
-        const OPERATOR_ID = "OP-123"; // Simulação de um crachá fixo
         const MACHINE_ID = "PRENSA-01";
+        
+        // MÁGICA AQUI: Tenta pegar o último número salvo. Se não tiver, começa do 1.
+        let sequenciaOperador = parseInt(localStorage.getItem('sequenciaNFC')) || 1; 
+        let currentOperatorId = ""; // Guarda quem é o operador da rodada
 
         async function simularLeituraNFC() {
             const statusBox = document.getElementById('status-box');
@@ -173,10 +176,117 @@
             const exitBtn = document.getElementById('exit-btn');
             const cameraText = document.getElementById('camera-text');
 
+            // 1. Define o ID atual (Ex: OP-001)
+            currentOperatorId = "OP-" + String(sequenciaOperador).padStart(3, '0');
+
+            // 2. Aumenta a sequência e já SALVA na memória para o próximo bipe!
+            sequenciaOperador++;
+            localStorage.setItem('sequenciaNFC', sequenciaOperador);
+
+            // Início do Processo na Tela
+            statusBox.style.display = 'block';
+            statusBox.className = 'status-loading anim-loading';
+            statusBox.innerHTML = `⏳ Lendo Crachá de ${currentOperatorId}...`;
+            cameraText.innerHTML = '🔍 Analisando EPIs por Visão Computacional...';
+            scanBtn.disabled = true;
+            checklistUi.style.display = 'none';
+
+            try {
+                // Delay Realista de 2 segundos
+                await new Promise(resolve => setTimeout(resolve, 2000));
+
+                // Chamada ao Backend Node.js
+                const response = await fetch('http://localhost:3000/api/scan-nfc', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ operatorId: currentOperatorId, machineId: MACHINE_ID })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    // SUCESSO: Liberado
+                    statusBox.className = 'status-success';
+                    statusBox.innerHTML = `✅ ${data.message} (${currentOperatorId})`;
+                    cameraText.innerHTML = `<span style="color: #28a745">✔️ EPIs DETECTADOS - ${currentOperatorId}</span>`;
+                    
+                    // Mostra Checklist
+                    checklistUi.innerHTML = data.checklist.map((item, i) => `
+                        <li>
+                            <input type="checkbox" id="item-${i}">
+                            <label for="item-${i}">${item}</label>
+                        </li>
+                    `).join('');
+                    checklistUi.style.display = 'block';
+                    
+                    // Mostra botão de saída e esconde o de bipe
+                    exitBtn.style.display = 'flex';
+                    scanBtn.style.display = 'none';
+                } else {
+                    // ERRO: Bloqueado (Mas o número da sequência já aumentou pro próximo!)
+                    statusBox.className = 'status-error';
+                    statusBox.innerHTML = `❌ ${data.error} (${currentOperatorId})`;
+                    cameraText.innerHTML = '<span style="color: #dc3545">❌ ERRO: SEM CAPACETE/ÓCULOS</span>';
+                    scanBtn.disabled = false;
+                }
+            } catch (err) {
+                statusBox.className = 'status-error';
+                statusBox.innerHTML = '⚠️ Erro: Servidor Offline';
+                scanBtn.disabled = false;
+            }
+        }
+
+        async function registrarSaida() {
+            const statusBox = document.getElementById('status-box');
+            const scanBtn = document.getElementById('scan-btn');
+            const exitBtn = document.getElementById('exit-btn');
+            const checklistUi = document.getElementById('checklistUi');
+            const cameraText = document.getElementById('camera-text');
+
+            try {
+                await fetch('http://localhost:3000/api/exit', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ operatorId: currentOperatorId, machineId: MACHINE_ID })
+                });
+
+                statusBox.className = 'status-loading';
+                statusBox.innerHTML = `👋 Saída do ${currentOperatorId} registrada. Área liberada!`;
+                checklistUi.style.display = 'none';
+                exitBtn.style.display = 'none';
+                scanBtn.style.display = 'flex';
+                scanBtn.disabled = false;
+                cameraText.innerHTML = 'Aguardando Aproximação';
+
+                // Limpa mensagem após 3 segundos
+                setTimeout(() => { statusBox.style.display = 'none'; }, 3000);
+            } catch (err) {
+                alert("Erro ao registrar saída no servidor.");
+            }
+        }
+    </script>
+
+    <!-- <script>
+        const MACHINE_ID = "PRENSA-01";
+        
+        // Variáveis dinâmicas para a sequência de operadores
+        let sequenciaOperador = 1; 
+        let currentOperatorId = ""; // Vai guardar quem é o operador atual da vez
+
+        async function simularLeituraNFC() {
+            const statusBox = document.getElementById('status-box');
+            const checklistUi = document.getElementById('checklistUi');
+            const scanBtn = document.getElementById('scan-btn');
+            const exitBtn = document.getElementById('exit-btn');
+            const cameraText = document.getElementById('camera-text');
+
+            // Gera o ID no formato OP-001, OP-002, OP-003...
+            currentOperatorId = "OP-" + String(sequenciaOperador).padStart(3, '0');
+
             // 1. Início do Processo
             statusBox.style.display = 'block';
             statusBox.className = 'status-loading anim-loading';
-            statusBox.innerHTML = '⏳ Lendo Crachá...';
+            statusBox.innerHTML = `⏳ Lendo Crachá de ${currentOperatorId}...`;
             cameraText.innerHTML = '🔍 Analisando EPIs por Visão Computacional...';
             scanBtn.disabled = true;
             checklistUi.style.display = 'none';
@@ -189,7 +299,7 @@
                 const response = await fetch('http://localhost:3000/api/scan-nfc', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ operatorId: OPERATOR_ID, machineId: MACHINE_ID })
+                    body: JSON.stringify({ operatorId: currentOperatorId, machineId: MACHINE_ID })
                 });
 
                 const data = await response.json();
@@ -197,8 +307,8 @@
                 if (response.ok) {
                     // SUCESSO: Liberado
                     statusBox.className = 'status-success';
-                    statusBox.innerHTML = `✅ ${data.message}`;
-                    cameraText.innerHTML = '<span style="color: #28a745">✔️ EPIs DETECTADOS</span>';
+                    statusBox.innerHTML = `✅ ${data.message} (${currentOperatorId})`;
+                    cameraText.innerHTML = `<span style="color: #28a745">✔️ EPIs DETECTADOS - ${currentOperatorId}</span>`;
                     
                     // Mostra Checklist
                     checklistUi.innerHTML = data.checklist.map((item, i) => `
@@ -237,16 +347,19 @@
                 await fetch('http://localhost:3000/api/exit', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ operatorId: OPERATOR_ID, machineId: MACHINE_ID })
+                    body: JSON.stringify({ operatorId: currentOperatorId, machineId: MACHINE_ID })
                 });
 
                 statusBox.className = 'status-loading';
-                statusBox.innerHTML = '👋 Saída registrada. Área liberada!';
+                statusBox.innerHTML = `👋 Saída do ${currentOperatorId} registrada. Área liberada!`;
                 checklistUi.style.display = 'none';
                 exitBtn.style.display = 'none';
                 scanBtn.style.display = 'flex';
                 scanBtn.disabled = false;
                 cameraText.innerHTML = 'Aguardando Aproximação';
+
+                // Aumenta a sequência para a próxima pessoa que for bipar o crachá!
+                sequenciaOperador++;
 
                 // Limpa mensagem após 3 segundos
                 setTimeout(() => { statusBox.style.display = 'none'; }, 3000);
@@ -254,6 +367,6 @@
                 alert("Erro ao registrar saída no servidor.");
             }
         }
-    </script>
+    </script> -->
 </body>
 </html>

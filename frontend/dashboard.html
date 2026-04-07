@@ -66,7 +66,7 @@
         <div id="relogio" style="font-weight: bold; color: #666;"></div>
     </header>
 
-    <div class="filters">
+<div class="filters">
         <div class="filter-group">
             <label>ID do Operador</label>
             <input type="text" id="filter-id" placeholder="Ex: OP-123">
@@ -77,6 +77,8 @@
         </div>
         <button class="btn btn-search" onclick="carregarDados()">🔍 Aplicar Filtros</button>
         <button class="btn btn-clear" onclick="limparFiltros()">🧹 Limpar</button>
+        <button class="btn" style="background-color: #ffc107; color: #000; font-size: 14px; padding: 10px 20px;" onclick="abrirRanking()">🏆 Ver Ranking</button>
+        <button class="btn btn-kick" style="font-size: 14px; padding: 10px 20px;" onclick="apagarTodosRegistros()">🗑️ Apagar Tudo</button>
     </div>
 
     <div class="stats-grid">
@@ -109,6 +111,17 @@
             <tbody id="log-table">
             </tbody>
         </table>
+    </div>
+</div>
+
+<div id="ranking-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:1000; justify-content:center; align-items:center;">
+    <div style="background:#1e1e1e; padding:30px; border-radius:15px; width:400px; max-width:90%; color:white; border: 1px solid #ffc107; box-shadow: 0 0 20px rgba(255, 193, 7, 0.2);">
+        <h2 style="text-align:center; color:#ffc107; margin-top: 0;">🏆 Safety Score</h2>
+        <p style="text-align:center; color:#8d959d; font-size: 14px; margin-bottom: 20px;">Ranking de Operadores Seguros</p>
+        
+        <ul id="ranking-list" style="list-style:none; padding:0; margin: 0;"></ul>
+        
+        <button onclick="fecharRanking()" style="width:100%; padding:12px; margin-top:20px; background:#444; color:white; border:none; border-radius:8px; cursor:pointer; font-weight: bold;">Fechar Ranking</button>
     </div>
 </div>
 
@@ -190,6 +203,73 @@
         document.getElementById('filter-id').value = '';
         document.getElementById('filter-date').value = '';
         carregarDados();
+    }
+
+    async function apagarTodosRegistros() {
+        // Pede uma confirmação de segurança (para ninguém apagar sem querer)
+        if (!confirm("⚠️ ATENÇÃO: Tem certeza que deseja APAGAR TODOS os registros do sistema? Esta ação não pode ser desfeita!")) {
+            return; // Se a pessoa clicar em "Cancelar", o código para aqui
+        }
+
+        try {
+            const res = await fetch('http://localhost:3000/api/logs', {
+                method: 'DELETE'
+            });
+
+            if (res.ok) {
+                alert("🗑️ Todos os registros foram apagados com sucesso!");
+                carregarDados(); // Atualiza a tela (vai ficar zerada)
+            } else {
+                alert("Erro ao tentar apagar o banco de dados.");
+            }
+        } catch (err) {
+            console.error("Erro:", err);
+            alert("Falha na comunicação com o servidor.");
+        }
+    }
+    async function abrirRanking() {
+        document.getElementById('ranking-modal').style.display = 'flex';
+        const list = document.getElementById('ranking-list');
+        list.innerHTML = '<li style="text-align:center;">Calculando pontuações...</li>';
+        
+        try {
+            const res = await fetch('http://localhost:3000/api/ranking');
+            const dados = await res.json();
+            
+            list.innerHTML = ''; // Limpa o "carregando"
+            
+            if(dados.length === 0) {
+                list.innerHTML = '<li style="text-align:center; color: #888;">Nenhum bipe registrado ainda.</li>';
+                return;
+            }
+
+            dados.forEach((op, index) => {
+                let medalha = '🔹'; // Padrão
+                let corNome = 'white';
+                
+                // Distribui as medalhas!
+                if(index === 0) { medalha = '🥇'; corNome = '#ffc107'; }
+                else if(index === 1) { medalha = '🥈'; corNome = '#e0e0e0'; }
+                else if(index === 2) { medalha = '🥉'; corNome = '#cd7f32'; }
+
+                list.innerHTML += `
+                    <li style="display:flex; justify-content:space-between; padding:12px 10px; border-bottom:1px solid #333; font-size: 18px; align-items: center;">
+                        <span style="color: ${corNome}; font-weight: ${index < 3 ? 'bold' : 'normal'};">
+                            <span style="font-size: 22px; margin-right: 10px;">${medalha}</span> ${op.operador}
+                        </span>
+                        <span style="color:${op.score < 0 ? '#dc3545' : '#28a745'}; font-weight:bold; font-size: 20px;">
+                            ${op.score} pts
+                        </span>
+                    </li>
+                `;
+            });
+        } catch (err) {
+            list.innerHTML = '<li style="color:#dc3545; text-align:center;">Erro ao carregar o servidor.</li>';
+        }
+    }
+
+    function fecharRanking() {
+        document.getElementById('ranking-modal').style.display = 'none';
     }
 
     setInterval(() => { document.getElementById('relogio').innerText = new Date().toLocaleString(); }, 1000);

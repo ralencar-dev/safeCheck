@@ -8,6 +8,7 @@ const app = express();
 app.use(express.json());
 app.use(cors());
 
+// Conexão com o Banco
 const db = new sqlite3.Database('./safecheck.db');
 
 db.serialize(() => {
@@ -21,7 +22,15 @@ db.serialize(() => {
     )`);
 });
 
-// ROTA 1: Entrada (Bipe de Crachá)
+// Função Auxiliar para salvar no banco
+function salvarLog(operatorId, machineId, status, reason) {
+    db.run(`INSERT INTO access_logs (operator_id, machine_id, status, reason) VALUES (?, ?, ?, ?)`, 
+    [operatorId, machineId, status, reason]);
+}
+
+// ---------------- ROTAS ----------------
+
+// ROTA 1: Entrada (Bipe de Crachá via Python)
 app.post('/api/scan-nfc', async (req, res) => {
     const { operatorId, machineId } = req.body;
     try {
@@ -29,31 +38,32 @@ app.post('/api/scan-nfc', async (req, res) => {
         if (pythonResponse.data.status === 'success') {
             salvarLog(operatorId, machineId, 'LIBERADO', 'EPIs confirmados');
             res.json({ authorized: true, message: "Acesso Liberado", checklist: ["Verificar Válvula", "Limpar Área"] });
+        } else {
+            salvarLog(operatorId, machineId, 'BLOQUEADO', 'EPI ausente');
+            res.status(403).json({ authorized: false, error: "Acesso Bloqueado: Coloque os EPIs." });
         }
     } catch (error) {
-        salvarLog(operatorId, machineId, 'BLOQUEADO', 'EPI ausente');
-        res.status(403).json({ authorized: false, error: "Acesso Bloqueado: Coloque os EPIs." });
+        salvarLog(operatorId, machineId, 'BLOQUEADO', 'Falha na checagem (Câmera offline)');
+        res.status(403).json({ authorized: false, error: "Acesso Bloqueado: Verificação indisponível." });
     }
 });
 
-// ROTA 2: Saída (Simula o funcionário saindo da área)
+// ROTA 2: Saída Normal (Operador saindo)
 app.post('/api/exit', (req, res) => {
     const { operatorId, machineId } = req.body;
     salvarLog(operatorId, machineId, 'SAIU', 'Operador deixou o posto');
     res.json({ message: "Saída registrada com sucesso." });
 });
-// ROTA 4: Saída Manual (TST deslogando o funcionário pelo painel)
+
+// ROTA 3: Saída Manual (TST forçando saída)
 app.post('/api/force-exit', (req, res) => {
     const { operatorId, machineId, reason } = req.body;
-    
-    // Registra que a saída foi feita de forma manual pelo sistema
     const motive = reason || "Saída registrada manualmente pelo TST";
     salvarLog(operatorId, machineId, 'SAIU', `SAÍDA MANUAL: ${motive}`);
-    
-    res.json({ message: `Saída do operador ${operatorId} registrada com sucesso.` });
+    res.json({ message: `Saída do operador ${operatorId} registrada.` });
 });
 
-// ROTA 3: Logs com FILTROS (ID e Data)
+// ROTA 4: Buscar Logs para o Dashboard
 app.get('/api/logs', (req, res) => {
     const { operatorId, date } = req.query;
     let query = `SELECT * FROM access_logs WHERE 1=1`;
@@ -72,13 +82,51 @@ app.get('/api/logs', (req, res) => {
 
     db.all(query, params, (err, rows) => {
         if (err) return res.status(500).json({ error: err.message });
-        res.json({ data: rows });
+        
+        // CORREÇÃO AQUI: Devolvemos os dados dentro do pacote { data: ... }
+        res.json({ data: rows }); 
     });
 });
 
-function salvarLog(operatorId, machineId, status, reason) {
-    db.run(`INSERT INTO access_logs (operator_id, machine_id, status, reason) VALUES (?, ?, ?, ?)`, 
-    [operatorId, machineId, status, reason]);
-}
+// ROTA 5: Apagar TODOS os registros (Limpar Banco)
+app.delete('/api/logs', (req, res) => {
+    db.run(`DELETE FROM access_logs`, function(err) {
+        if (err) return res.status(500).json({ error: err.message });
+        db.run(`DELETE FROM sqlite_sequence WHERE name='access_logs'`, function(err) {
+            res.json({ message: "Todos os registros apagados!" });
+        });
+    });
+});
 
-app.listen(3000, () => console.log('🚀 Backend atualizado na porta 3000'));
+// ROTA 6: RANKING DE SEGURANÇA (Gamificação)
+app.get('/api/ranking', (req, res) => {
+    // Agora busca pela coluna "status" correta
+    db.all(`SELECT operator_id, status FROM access_logs`, [], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        
+        const placar = {};
+
+        rows.forEach(row => {
+            if (!placar[row.operator_id]) {
+                placar[row.operator_id] = 0;
+            }
+            
+            // Agora usa os nomes corretos do seu banco: 'LIBERADO' e 'BLOQUEADO'
+            if (row.status === 'LIBERADO') {
+                placar[row.operator_id] += 10;
+            } else if (row.status === 'BLOQUEADO') {
+                placar[row.operator_id] -= 5;
+            }
+        });
+
+        const ranking = Object.keys(placar).map(operador => ({
+            operador: operador,
+            score: placar[operador]
+        })).sort((a, b) => b.score - a.score);
+
+        res.json(ranking);
+    });
+});
+
+// Iniciar servidor
+app.listen(3000, () => console.log('🚀 Backend atualizado e rodando na porta 3000'));
